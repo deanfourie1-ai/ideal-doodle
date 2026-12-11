@@ -33,6 +33,7 @@ public static partial class MatchScorer
     public const int UrgentAndRelevant = 20;
     public const int EnabledAutomatically = 10;
     public const int OutsideScope = -20;
+    public const int LocalisedForTheirCountry = 30;
 
     public static MatchResult Score(RoadmapItem item, Customer customer)
     {
@@ -46,6 +47,25 @@ public static partial class MatchScorer
 
         var title = item.Title;
         var text = $"{item.Title}\n{item.DescriptionRaw}";
+
+        // A country-specific item (US 1099 forms, French e-invoicing) never applies to a customer who
+        // doesn't operate there, however well its modules match; one that is for their country is
+        // relevant on that alone. A customer with no country recorded isn't filtered.
+        var itemCountries = CountryScope.Of(item.Title);
+        var customerCountries = customer.Environments
+            .Select(e => e.Country)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (itemCountries.Count > 0 && customerCountries.Count > 0)
+        {
+            var theirs = itemCountries.Where(customerCountries.Contains).Order().ToList();
+            if (theirs.Count == 0)
+            {
+                return new MatchResult(0, [$"only applies in {string.Join(", ", itemCountries.Order())}, where they don't operate"]);
+            }
+
+            Add(LocalisedForTheirCountry, $"specific to {string.Join(", ", theirs)}, where they operate");
+        }
 
         // Until a person has triaged an item, its module tags are the keyword classifier's guess; on
         // the first real data most "Reporting" tags came from words like "report" in passing. A guess

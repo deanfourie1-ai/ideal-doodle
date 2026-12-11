@@ -22,7 +22,7 @@ namespace BcReleasePlanPortal.Ingest.Normalization;
 /// of 13 Sales items, nearly all wrongly (a banking-app removal, Page Scripting, lookups).
 /// </para>
 /// </summary>
-public sealed class RuleBasedModuleClassifier : IModuleClassifier
+public sealed partial class RuleBasedModuleClassifier : IModuleClassifier
 {
     private static readonly Dictionary<string, string[]> ModuleKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -38,6 +38,35 @@ public sealed class RuleBasedModuleClassifier : IModuleClassifier
         ["Admin"] = ["admin center", "tenant", "environment", "feature management", "feature key", "user management"],
         ["Localisation-NL"] = ["netherlands", "dutch locali*", "nl locali*", "sepa", "btw"],
     };
+
+    /// <summary>
+    /// Microsoft's own product area, which every BC roadmap title has carried since September 2026
+    /// ("Dynamics 365 Business Central: Finance - Use batch totals…"). Only areas that map cleanly to
+    /// one module; broad ones ("Copilot and agents", "Supply chain management", "Country and regional")
+    /// are left to the keywords.
+    /// </summary>
+    private static readonly Dictionary<string, string> AreaModules = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Finance"] = "Finance",
+        ["Financial Management"] = "Finance",
+        ["Expense Agent"] = "Finance",
+        ["Payables Agent"] = "Purchasing",
+        ["Reporting and data analysis"] = "Reporting",
+        ["Development"] = "Dev/API",
+        ["Governance and administration"] = "Admin",
+        ["Ecommerce"] = "Sales",
+        ["Netherlands"] = "Localisation-NL",
+    };
+
+    /// <summary>The area between "Business Central:" and the first " - ", or null when the title has none.</summary>
+    public static string? AreaOf(string title)
+    {
+        var match = AreaPattern().Match(title);
+        return match.Success ? match.Groups["area"].Value.Trim() : null;
+    }
+
+    [GeneratedRegex(@"^(?:Dynamics 365 Business Central:\s*)?(?<area>.+?)\s+-\s+")]
+    private static partial Regex AreaPattern();
 
     private static readonly Dictionary<string, Regex[]> ModulePatterns = ModuleKeywords.ToDictionary(
         kv => kv.Key,
@@ -60,6 +89,13 @@ public sealed class RuleBasedModuleClassifier : IModuleClassifier
             .Where(kv => kv.Value.Any(pattern => pattern.IsMatch(haystack)))
             .Select(kv => kv.Key)
             .ToList();
+
+        // An area that maps to a module is Microsoft's own statement, not a keyword guess.
+        var area = AreaOf(title);
+        if (area is not null && AreaModules.TryGetValue(area, out var areaModule) && !matches.Contains(areaModule))
+        {
+            matches.Add(areaModule);
+        }
 
         return new ModuleClassification(matches, Confident: matches.Count > 0);
     }
