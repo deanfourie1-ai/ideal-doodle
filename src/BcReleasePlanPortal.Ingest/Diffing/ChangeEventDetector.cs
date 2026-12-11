@@ -81,6 +81,28 @@ public static class ChangeEventDetector
         return (isUrgentType && changeTypeEvent) || (alreadyPublished && gaMoved);
     }
 
+    /// <summary>
+    /// A brand-new item that is already a breaking change, deprecation or retirement — e.g. a
+    /// removal Learn adds mid-wave. Not on the very first ingest into an empty database, where
+    /// every existing deprecation would otherwise alert at once.
+    /// </summary>
+    public static bool RequiresAlertOnArrival(RoadmapItem item, bool initialLoad) =>
+        !initialLoad && item.ChangeType is RoadmapChangeType.BreakingChange or RoadmapChangeType.Deprecation or RoadmapChangeType.Retirement;
+
+    /// <summary>The single in-memory fact an arrival alert carries; not persisted (new items have no ChangeEvents).</summary>
+    public static ChangeEvent ArrivalEvent(RoadmapItem item, DateTimeOffset detectedAt) => new()
+    {
+        RoadmapItemId = item.Id,
+        Field = "New item",
+        NewValue = string.Join(", ", new[]
+        {
+            item.ChangeType.ToString(),
+            item.TargetVersion is null ? null : $"version {item.TargetVersion}",
+            item.GaDate is null ? null : $"from {Format(item.GaDate)}",
+        }.Where(s => s is not null)),
+        DetectedAt = detectedAt,
+    };
+
     private static string? Format<T>(T value) => value switch
     {
         null => null,

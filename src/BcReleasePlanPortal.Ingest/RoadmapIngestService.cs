@@ -30,10 +30,14 @@ public sealed class RoadmapIngestService(
     TimeProvider timeProvider,
     ILogger<RoadmapIngestService> logger)
 {
+    /// <summary>True while ingesting into an empty database: new items don't alert then.</summary>
+    private bool initialLoad;
+
     public async Task<IngestRunResult> RunAsync(CancellationToken ct)
     {
         var now = timeProvider.GetUtcNow();
         var result = new IngestRunResult { StartedAt = now };
+        initialLoad = !await store.AnyAsync(ct);
         var learnVersions = await ListLearnVersionsAsync(ct);
         var learnTargetVersions = await LoadLearnTargetVersionsAsync(learnVersions, ct);
 
@@ -158,6 +162,12 @@ public sealed class RoadmapIngestService(
         {
             await store.UpsertAsync(current, ct);
             productResult.ItemsNew++;
+            if (ChangeEventDetector.RequiresAlertOnArrival(current, initialLoad))
+            {
+                await alertSink.SendAsync(current, [ChangeEventDetector.ArrivalEvent(current, now)], ct);
+                productResult.AlertsSent++;
+            }
+
             return;
         }
 

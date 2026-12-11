@@ -9,6 +9,8 @@ public sealed class RoadmapItemStore(BcReleasePlanDbContext db) : IRoadmapItemSt
     public Task<RoadmapItem?> FindAsync(RoadmapItemSource source, string externalId, CancellationToken ct) =>
         db.RoadmapItems.FirstOrDefaultAsync(x => x.Source == source && x.ExternalId == externalId, ct);
 
+    public Task<bool> AnyAsync(CancellationToken ct) => db.RoadmapItems.AnyAsync(ct);
+
     public async Task UpsertAsync(RoadmapItem item, CancellationToken ct)
     {
         var tracked = await db.RoadmapItems.FindAsync([item.Id], ct);

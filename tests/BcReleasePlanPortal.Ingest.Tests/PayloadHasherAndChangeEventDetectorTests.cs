@@ -107,4 +107,31 @@ public class PayloadHasherAndChangeEventDetectorTests
         Assert.NotEmpty(events);
         Assert.False(ChangeEventDetector.RequiresImmediateAlert(current, events, alreadyPublished: false));
     }
+
+    [Fact]
+    public void A_new_deprecation_alerts_on_arrival_but_not_on_the_initial_load()
+    {
+        var item = MakeItem();
+
+        Assert.True(ChangeEventDetector.RequiresAlertOnArrival(item, initialLoad: false));
+        Assert.False(ChangeEventDetector.RequiresAlertOnArrival(item, initialLoad: true));
+    }
+
+    [Fact]
+    public void A_new_enhancement_does_not_alert_on_arrival()
+    {
+        var item = MakeItem();
+        item.ChangeType = RoadmapChangeType.Enhancement;
+
+        Assert.False(ChangeEventDetector.RequiresAlertOnArrival(item, initialLoad: false));
+    }
+
+    [Fact]
+    public void Arrival_event_states_type_version_and_date()
+    {
+        var arrival = ChangeEventDetector.ArrivalEvent(MakeItem(new DateOnly(2026, 12, 1)), DateTimeOffset.UtcNow);
+
+        Assert.Equal("New item", arrival.Field);
+        Assert.Equal("Deprecation, version 29.0, from 2026-12-01", arrival.NewValue);
+    }
 }
