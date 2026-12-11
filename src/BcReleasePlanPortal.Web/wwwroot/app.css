@@ -998,3 +998,29 @@ a.button:hover {
 .plan-contents td a {
     text-decoration: none;
 }
+
+/* What's new */
+
+h2.week {
+    font-size: 15px;
+    margin: 24px 0 8px;
+    color: #374151;
+}
+
+.whats-new-kind {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.whats-new-kind--new {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.whats-new-kind--changed {
+    background: #fef3c7;
+    color: #92400e;
+}
