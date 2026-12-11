@@ -18,6 +18,10 @@ public sealed record LearnPageResult(bool Available, IReadOnlyList<LearnPageItem
 /// <summary>One feature section of the deprecated-features page.</summary>
 /// <param name="Version">BC major version the change lands in, e.g. "30.0" — from the wave heading.</param>
 /// <param name="State">"Moved", "Removed" or "Replaced", as printed; several values joined when a section has several rows.</param>
+/// <param name="EffectiveMonth">
+/// Set for a section under a monthly heading ("Changes in December 2026 (version 29.2)"), which Learn
+/// started using in December 2026 for changes that land in a minor update mid-wave. Null for wave sections.
+/// </param>
 public sealed record LearnDeprecation(
     string Title,
     string Url,
@@ -25,7 +29,8 @@ public sealed record LearnDeprecation(
     int WaveNumber,
     string Version,
     string State,
-    string Description);
+    string Description,
+    DateOnly? EffectiveMonth = null);
 
 public sealed record LearnDeprecationResult(bool Available, IReadOnlyList<LearnDeprecation> Items, string? UnavailableReason);
 

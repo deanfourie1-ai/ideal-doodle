@@ -83,6 +83,8 @@ public sealed partial class HttpLearnPageSource(HttpClient httpClient, ILogger<H
     /// release wave 1 (version 30.0)" — the version is not always printed), then per feature an h3
     /// followed by a table with columns "Moved, Removed, or Replaced?" / "Why?". Most tables have
     /// one row; a few have several, which are folded into one item.
+    /// Since December 2026 the page also has monthly sections ("Changes in December 2026 (version
+    /// 29.2)") for changes that land in a minor update; those carry <see cref="LearnDeprecation.EffectiveMonth"/>.
     /// </summary>
     public static LearnDeprecationResult ParseDeprecatedFeatures(string html, string pageUrl)
     {
@@ -90,7 +92,7 @@ public sealed partial class HttpLearnPageSource(HttpClient httpClient, ILogger<H
         var root = (IParentNode?)document.QuerySelector("main") ?? document;
 
         var items = new List<LearnDeprecation>();
-        (int Year, int Number, string Version)? wave = null;
+        (int Year, int Number, string Version, DateOnly? Month)? wave = null;
         (string Title, string? Anchor)? feature = null;
 
         foreach (var element in root.QuerySelectorAll("h2, h3, table"))
@@ -98,14 +100,7 @@ public sealed partial class HttpLearnPageSource(HttpClient httpClient, ILogger<H
             switch (element)
             {
                 case IHtmlHeadingElement { LocalName: "h2" } h2:
-                    var match = WaveHeadingPattern().Match(h2.TextContent);
-                    wave = match.Success
-                        ? (int.Parse(match.Groups["year"].Value, CultureInfo.InvariantCulture),
-                           int.Parse(match.Groups["wave"].Value, CultureInfo.InvariantCulture),
-                           match.Groups["version"].Success ? match.Groups["version"].Value : VersionForWave(
-                               int.Parse(match.Groups["year"].Value, CultureInfo.InvariantCulture),
-                               int.Parse(match.Groups["wave"].Value, CultureInfo.InvariantCulture)))
-                        : null;
+                    wave = ParseSectionHeading(h2.TextContent);
                     feature = null;
                     break;
 
@@ -131,7 +126,8 @@ public sealed partial class HttpLearnPageSource(HttpClient httpClient, ILogger<H
                         WaveNumber: wave.Value.Number,
                         Version: wave.Value.Version,
                         State: string.Join(", ", rows.Select(r => r[0]).Distinct()),
-                        Description: string.Join("\n\n", rows.Select(r => r[1]))));
+                        Description: string.Join("\n\n", rows.Select(r => r[1])),
+                        EffectiveMonth: wave.Value.Month));
                     feature = null;
                     break;
             }
@@ -140,6 +136,59 @@ public sealed partial class HttpLearnPageSource(HttpClient httpClient, ILogger<H
         return items.Count == 0
             ? new LearnDeprecationResult(false, [], "No release-wave sections with feature tables found.")
             : new LearnDeprecationResult(true, items, null);
+    }
+
+    /// <summary>
+    /// A section heading of the deprecated-features page: either a release wave ("Changes in 2027
+    /// release wave 1 (version 30.0)") or, since December 2026, a month ("Changes in December 2026
+    /// (version 29.2)"). Null for anything else, so tables under unknown headings are skipped.
+    /// </summary>
+    public static (int Year, int Number, string Version, DateOnly? Month)? ParseSectionHeading(string heading)
+    {
+        var waveMatch = WaveHeadingPattern().Match(heading);
+        if (waveMatch.Success)
+        {
+            var year = int.Parse(waveMatch.Groups["year"].Value, CultureInfo.InvariantCulture);
+            var number = int.Parse(waveMatch.Groups["wave"].Value, CultureInfo.InvariantCulture);
+            var version = waveMatch.Groups["version"].Success ? waveMatch.Groups["version"].Value : VersionForWave(year, number);
+            return (year, number, version, null);
+        }
+
+        var monthMatch = MonthHeadingPattern().Match(heading);
+        if (monthMatch.Success
+            && DateTime.TryParseExact($"{monthMatch.Groups["month"].Value} {monthMatch.Groups["year"].Value}", "MMMM yyyy",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            var month = DateOnly.FromDateTime(parsed);
+            var version = monthMatch.Groups["version"].Success ? monthMatch.Groups["version"].Value : VersionForMonth(month);
+            var (waveYear, waveNumber) = WaveOfMajor(LearnTargetVersions.MajorOf(version));
+            return (waveYear, waveNumber, version, month);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// BC's update for a calendar month: a wave's major ships in April (wave 1) or October (wave 2)
+    /// and each following month is a minor update — December 2026 = 29.2, as Learn prints it.
+    /// </summary>
+    public static string VersionForMonth(DateOnly month)
+    {
+        var (waveYear, waveNumber, waveStart) = month.Month switch
+        {
+            >= 4 and <= 9 => (month.Year, 1, new DateOnly(month.Year, 4, 1)),
+            >= 10 => (month.Year, 2, new DateOnly(month.Year, 10, 1)),
+            _ => (month.Year - 1, 2, new DateOnly(month.Year - 1, 10, 1)),
+        };
+        var minor = ((month.Year - waveStart.Year) * 12) + month.Month - waveStart.Month;
+        return $"{(2 * waveYear) + waveNumber - 4025}.{minor}";
+    }
+
+    /// <summary>The inverse of <see cref="VersionForWave"/>: even majors are wave 1, odd majors wave 2.</summary>
+    public static (int Year, int Number) WaveOfMajor(int major)
+    {
+        var number = major % 2 == 0 ? 1 : 2;
+        return ((major + 4025 - number) / 2, number);
     }
 
     /// <summary>
@@ -213,6 +262,9 @@ public sealed partial class HttpLearnPageSource(HttpClient httpClient, ILogger<H
 
     [GeneratedRegex(@"Changes in (?<year>\d{4}) release wave (?<wave>[12])(?:\s*\(version (?<version>\d+\.\d+)\))?", RegexOptions.IgnoreCase)]
     private static partial Regex WaveHeadingPattern();
+
+    [GeneratedRegex(@"Changes in (?<month>January|February|March|April|May|June|July|August|September|October|November|December) (?<year>\d{4})(?:\s*\(version (?<version>\d+\.\d+)\))?", RegexOptions.IgnoreCase)]
+    private static partial Regex MonthHeadingPattern();
 
     [GeneratedRegex(@"^\d+$")]
     private static partial Regex RoadmapIdPattern();

@@ -105,4 +105,71 @@ public class LearnDeprecationTests
 
         Assert.Equal(2, items.Select(LearnDeprecationNormalizer.ExternalIdFor).Distinct().Count());
     }
+
+    /// <summary>
+    /// Learn added a monthly section in December 2026, between the 30.0 and 2026 wave 2 sections. Text as
+    /// published (MicrosoftDocs/dynamics365smb-devitpro-pb, ms.date 11/16/2026), reduced to one section.
+    /// </summary>
+    private const string MonthlySectionHtml = """
+        <main>
+        <h2 id="changes-in-2027-release-wave-1-version-300">Changes in 2027 release wave 1 (version 30.0)</h2>
+        <h3 id="amc-fundamentals-app-removal">AMC Fundamentals app (removal)</h3>
+        <table><thead><tr><th>Moved, Removed, or Replaced?</th><th>Why?</th></tr></thead>
+        <tbody><tr><td>Replaced</td><td>The Microsoft-published app will be removed.</td></tr></tbody></table>
+        <h2 id="changes-in-december-2026-version-292">Changes in December 2026 (version 29.2)</h2>
+        <h3 id="item-substitution-suggestions-with-copilot">Item substitution suggestions with Copilot</h3>
+        <table><thead><tr><th>Moved, removed, or replaced?</th><th>Why?</th></tr></thead>
+        <tbody><tr><td>Replaced</td><td>Starting December 2, 2026, Copilot item substitution suggestions won't be available.</td></tr></tbody></table>
+        <h2 id="changes-in-2026-release-wave-2">Changes in 2026 release wave 2</h2>
+        <h3 id="finance-reports-api-beta-warning">Finance reports API (beta) (warning)</h3>
+        <table><thead><tr><th>Moved, Removed, or Replaced?</th><th>Why?</th></tr></thead>
+        <tbody><tr><td>Replaced</td><td>Obsolete pending.</td></tr></tbody></table>
+        </main>
+        """;
+
+    [Fact]
+    public void Parses_a_monthly_section_as_its_minor_update()
+    {
+        var items = HttpLearnPageSource.ParseDeprecatedFeatures(MonthlySectionHtml, PageUrl).Items;
+
+        Assert.Equal(3, items.Count);
+        var copilot = Assert.Single(items, i => i.Title == "Item substitution suggestions with Copilot");
+        Assert.Equal("29.2", copilot.Version);
+        Assert.Equal((2026, 2), (copilot.WaveYear, copilot.WaveNumber));
+        Assert.Equal(new DateOnly(2026, 12, 1), copilot.EffectiveMonth);
+        Assert.Null(items.Single(i => i.Title.StartsWith("AMC", StringComparison.Ordinal)).EffectiveMonth);
+    }
+
+    [Fact]
+    public void A_monthly_item_takes_effect_in_its_month_and_is_urgent()
+    {
+        var copilot = HttpLearnPageSource.ParseDeprecatedFeatures(MonthlySectionHtml, PageUrl).Items
+            .Single(i => i.Title == "Item substitution suggestions with Copilot");
+
+        var item = new LearnDeprecationNormalizer(new RuleBasedModuleClassifier()).Normalize(copilot, "bc", currentMajorVersion: 29, DateTimeOffset.UtcNow);
+
+        Assert.Equal(new DateOnly(2026, 12, 1), item.GaDate);
+        Assert.Equal("29.2", item.TargetVersion);
+        Assert.Equal(RoadmapItemStatus.Ga, item.Status);
+        Assert.Equal("29.2/item-substitution-suggestions-with-copilot", item.ExternalId);
+        Assert.True(item.ChangeType is RoadmapChangeType.Deprecation or RoadmapChangeType.Retirement);
+    }
+
+    [Theory]
+    [InlineData("Changes in December 2026", "29.2", 2026, 2)]
+    [InlineData("Changes in October 2026", "29.0", 2026, 2)]
+    [InlineData("Changes in February 2027", "29.4", 2026, 2)]
+    [InlineData("Changes in May 2027", "30.1", 2027, 1)]
+    [InlineData("Changes in March 2027 (version 29.5)", "29.5", 2026, 2)]
+    public void Derives_the_version_of_a_monthly_heading(string heading, string version, int waveYear, int waveNumber)
+    {
+        var parsed = HttpLearnPageSource.ParseSectionHeading(heading);
+
+        Assert.NotNull(parsed);
+        Assert.Equal((version, waveYear, waveNumber), (parsed.Value.Version, parsed.Value.Year, parsed.Value.Number));
+    }
+
+    [Fact]
+    public void Ignores_headings_that_are_neither_a_wave_nor_a_month() =>
+        Assert.Null(HttpLearnPageSource.ParseSectionHeading("See also"));
 }
