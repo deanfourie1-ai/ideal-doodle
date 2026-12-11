@@ -55,7 +55,10 @@ public sealed partial class RuleBasedChangeClassifier : IChangeClassifier
     [GeneratedRegex(@"\bbreaking change\b|\bwill break\b", RegexOptions.IgnoreCase)]
     private static partial Regex BreakingChangePattern();
 
-    [GeneratedRegex(@"\bbehaviou?r (is )?chang(e|ed|ing)\b|\bchanges? (the )?(default )?behaviou?r\b", RegexOptions.IgnoreCase)]
+    // The last alternative is a localisation moving out of the base app into its own extension
+    // ("Install French localization as an extension to the base app", November 2026): every
+    // tenant in that country changes how it's installed and upgraded, whatever the roadmap calls it.
+    [GeneratedRegex(@"\bbehaviou?r (is )?chang(e|ed|ing)\b|\bchanges? (the )?(default )?behaviou?r\b|\blocali[sz]ation as an extension\b", RegexOptions.IgnoreCase)]
     private static partial Regex BehaviourChangePattern();
 
     [GeneratedRegex(@"^\s*(new:|introduc|now available)", RegexOptions.IgnoreCase)]

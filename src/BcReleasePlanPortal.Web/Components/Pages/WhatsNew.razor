@@ -1,0 +1,120 @@
+@page "/whats-new"
+@using System.Globalization
+@using BcReleasePlanPortal.Data
+@using BcReleasePlanPortal.Domain
+@inject WhatsNewService Feed
+
+<PageTitle>BC Release Plan Portal — What's new</PageTitle>
+
+<div class="page">
+    <header>
+        <h1>What's new</h1>
+        <p class="subtitle">Roadmap items Microsoft published, and changes to items already known, in the last @Days days. Dated by Microsoft's own date where the feed gives one.</p>
+    </header>
+
+    <nav class="tabs">
+        @foreach (var option in DayOptions)
+        {
+            <a href="whats-new?days=@option" class="@(option == Days ? "active" : null)">Last @option days</a>
+        }
+    </nav>
+
+    @if (_entries is null)
+    {
+        <p>Loading…</p>
+    }
+    else if (_entries.Count == 0)
+    {
+        <p class="empty">Nothing new or changed in the last @Days days. If that looks wrong, check when the ingest last ran.</p>
+    }
+    else
+    {
+        <div class="summary">
+            <span><strong>@_entries.Count(e => e.Kind == WhatsNewService.EntryKind.New)</strong> new</span>
+            <span><strong>@_entries.Count(e => e.Kind == WhatsNewService.EntryKind.Changed)</strong> changed</span>
+            <span class="urgent"><strong>@_entries.Count(e => e.IsUrgent)</strong> deprecations, removals or breaking changes</span>
+            <span><strong>@_entries.Count(e => e.CustomersAffected > 0)</strong> affect a customer</span>
+        </div>
+
+        @foreach (var week in _entries.GroupBy(e => WeekOf(e.Date)))
+        {
+            <h2 class="week">Week of @week.Key.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th></th>
+                        <th>Title</th>
+                        <th>Change type</th>
+                        <th>Version / GA</th>
+                        <th>Customers</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in week.OrderByDescending(e => e.IsUrgent).ThenByDescending(e => e.Date))
+                    {
+                        <tr>
+                            <td class="nowrap">@entry.Date.ToString("d MMM", CultureInfo.InvariantCulture)</td>
+                            <td><span class="whats-new-kind whats-new-kind--@entry.Kind.ToString().ToLowerInvariant()">@entry.Kind</span></td>
+                            <td>
+                                <div class="title">
+                                    @if (entry.Item.Url is { Length: > 0 } url)
+                                    {
+                                        <a href="@url" target="_blank" rel="noopener">@DisplayTitle(entry.Item.Title)</a>
+                                    }
+                                    else
+                                    {
+                                        @DisplayTitle(entry.Item.Title)
+                                    }
+                                </div>
+                                @if (entry.Item.Source == RoadmapItemSource.LearnDeprecation)
+                                {
+                                    <span class="source-badge">Learn deprecation</span>
+                                }
+                                @foreach (var change in entry.Changes)
+                                {
+                                    <div class="muted">@change.Field: @(change.OldValue ?? "(none)") → @(change.NewValue ?? "(none)")</div>
+                                }
+                            </td>
+                            <td><span class="change-type change-type--@entry.Item.ChangeType.ToString().ToLowerInvariant()">@entry.Item.ChangeType</span></td>
+                            <td class="nowrap">@(entry.Item.TargetVersion ?? "—") · @(entry.Item.GaDate?.ToString("MMM yyyy", CultureInfo.InvariantCulture) ?? "—")</td>
+                            <td class="nowrap">
+                                @if (entry.CustomersAffected > 0)
+                                {
+                                    <a href="impact-notes/@entry.Item.Id">@entry.CustomersAffected</a>
+                                }
+                                else
+                                {
+                                    <span class="muted">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</div>
+
+@code {
+    private static readonly int[] DayOptions = [7, 30, 90];
+
+    [SupplyParameterFromQuery(Name = "days")]
+    public int? DaysParameter { get; set; }
+
+    private int Days => DaysParameter is > 0 and <= 365 ? DaysParameter.Value : 30;
+
+    private IReadOnlyList<WhatsNewService.Entry>? _entries;
+
+    protected override async Task OnParametersSetAsync() => _entries = await Feed.ListAsync(Days);
+
+    /// <summary>Monday of the entry's week.</summary>
+    private static DateOnly WeekOf(DateTimeOffset date)
+    {
+        var day = DateOnly.FromDateTime(date.UtcDateTime);
+        return day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
+    }
+
+    private static string DisplayTitle(string title) =>
+        title.StartsWith("Dynamics 365 Business Central: ", StringComparison.Ordinal) ? title["Dynamics 365 Business Central: ".Length..] : title;
+}

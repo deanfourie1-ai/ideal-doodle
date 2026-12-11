@@ -32,7 +32,8 @@ public sealed partial class LearnDeprecationNormalizer(IModuleClassifier moduleC
             NeedsConfirmation = !modules.Confident,
             TargetVersion = source.Version,
             // Release waves start in April (wave 1) and October (wave 2): the date the change takes effect.
-            GaDate = new DateOnly(source.WaveYear, source.WaveNumber == 1 ? 4 : 10, 1),
+            // A monthly section takes effect in its own month.
+            GaDate = source.EffectiveMonth ?? new DateOnly(source.WaveYear, source.WaveNumber == 1 ? 4 : 10, 1),
             Status = major <= currentMajorVersion ? RoadmapItemStatus.Ga : RoadmapItemStatus.Planned,
             EnabledBy = RoadmapEnabledBy.Unknown,
             ObjectsTouched = [],

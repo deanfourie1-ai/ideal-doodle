@@ -237,3 +237,18 @@ Two of these have been resolved since; the rest still stand.
 4. Who owns profile data — still unresolved, and now blocking Phase 0/2/3.
 5. ISV roadmaps: same document or separate annex — still open, relevant once Phase 8 starts.
 6. *(New, resolved 2026-08-30)* Support-ticket target for the Phase 6 customer portal: **TopDesk**, via API. Still open within that: API auth method, and exact caller/customer mapping for tickets created this way.
+
+---
+
+## 2026-12-11 — Check-in: monthly updates, country scope, What's new
+
+Re-checked the live sources: the feed has **134 BC items** (80 on 2026-09-30, 54 more published 16 Oct – 13 Nov, mostly Expense Agent, Finance and country-specific items). The original 80 are unchanged.
+
+- ✅ **Monthly deprecation sections.** Learn added "Changes in December 2026 (version 29.2)" (Copilot item substitution suggestions removed 2 Dec). The parser only knew wave headings and skipped it silently; it now reads month headings, derives the minor version when it isn't printed, and dates the item to its month (`LearnDeprecation.EffectiveMonth`).
+- ✅ **New urgent items alert on arrival** (`ChangeEventDetector.RequiresAlertOnArrival`) — not on the first ingest into an empty database.
+- ✅ **Microsoft's product area** (the "Area - Feature" title prefix every BC item now has) maps to a module where it maps cleanly (Finance, Expense Agent, Payables Agent, Reporting, Development, Governance, Ecommerce).
+- ✅ **Country-specific items** (`Domain/Matching/CountryScope.cs`, title only): never a candidate for a customer whose environments are all elsewhere; +30 (provisional) for a customer who operates there. 15 of the 134 items are country-specific; no false positives on the live titles.
+- ✅ "Install … localization as an extension to the base app" (France, Norway) classifies as a behaviour change.
+- ✅ **What's new page** (`/whats-new?days=7|30|90`, `Data/WhatsNewService.cs`): new items and changes in the window, by week, urgent first, with customers affected. New items are dated by Microsoft's modified date where the feed has one, so a fresh database doesn't make everything look new.
+- ✅ Dropped the `power_automate_demo` product filter. Existing databases keep the old Power Automate rows until rebuilt.
+- Plan for the rest: https://claude.ai/artifact/8SH4a1pJTP4xF9wd4iS2nv

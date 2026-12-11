@@ -9,6 +9,9 @@ public interface IRoadmapItemStore
 {
     Task<RoadmapItem?> FindAsync(RoadmapItemSource source, string externalId, CancellationToken ct);
 
+    /// <summary>Whether any item has ever been stored — false on the very first ingest into an empty database.</summary>
+    Task<bool> AnyAsync(CancellationToken ct);
+
     /// <summary>Inserts a new item, or replaces the mutable fields of an existing one with the same Id.</summary>
     Task UpsertAsync(RoadmapItem item, CancellationToken ct);
 
